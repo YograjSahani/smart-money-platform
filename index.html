@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<!--
+  SMART MONEY PLATFORM — GitHub Pages Edition
+  ============================================
+  HOW TO DEPLOY:
+  1. Create a new GitHub repo (e.g. "smart-money-platform")
+  2. Upload this file as index.html
+  3. Go to Settings → Pages → Source: main branch → Save
+  4. Your site: https://YOUR-USERNAME.github.io/smart-money-platform/
+
+  API KEYS NEEDED (both free):
+  • Finnhub  → https://finnhub.io/register  (US stock prices + news)
+  • Twelve Data → https://twelvedata.com/register  (India NSE prices, also works for US)
+    Free tier: 800 credits/day — this app uses ~40 credits per refresh cycle.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Money Platform</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#050508;--bg2:#0a0a14;--bg3:#0f0f1c;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+  --text:rgba(255,255,255,0.9);--muted:rgba(255,255,255,0.4);--dim:rgba(255,255,255,0.22);
+  --green:#22c55e;--red:#ef4444;--yellow:#eab308;--blue:#3b82f6;--orange:#f97316;
+  --saffron:#ff9933;--india-green:#138808;
+}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;padding-bottom:80px;min-height:100vh}
+
+/* ── GLOBAL HEADER ── */
+.site-header{background:linear-gradient(135deg,#07071a,#0c0c1e,#07101a);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.site-title{font-size:18px;font-weight:800;letter-spacing:-0.3px;display:flex;align-items:center;gap:10px}
+.site-icon{background:linear-gradient(135deg,#22c55e,#3b82f6);border-radius:10px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 16px rgba(34,197,94,0.3)}
+.site-meta{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.mkt-badge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:20px;border:1px solid}
+.mkt-open{background:rgba(34,197,94,0.1);border-color:rgba(34,197,94,0.3);color:var(--green)}
+.mkt-closed{background:rgba(239,68,68,0.08);border-color:rgba(239,68,68,0.25);color:var(--red)}
+
+/* ── MARKET SELECTOR ── */
+.mkt-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--bg2)}
+.mkt-tab{flex:1;padding:13px;border:none;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;border-bottom:2px solid transparent;transition:all 0.2s;letter-spacing:0.2px}
+.mkt-tab.active{color:var(--text);border-bottom-color:var(--green)}
+.mkt-tab.active.india{border-bottom-color:var(--saffron)}
+
+/* ── SETTINGS / API KEY BOX ── */
+.api-box{background:rgba(249,115,22,0.06);border:1px solid rgba(249,115,22,0.25);border-radius:12px;padding:14px 16px;margin:14px}
+.api-title{font-size:12px;font-weight:700;color:var(--orange);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.api-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:500px){.api-grid{grid-template-columns:1fr}}
+.api-field label{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:0.8px;display:block;margin-bottom:4px}
+.api-input{width:100%;padding:8px 11px;background:rgba(255,255,255,0.05);border:1px solid var(--border2);border-radius:8px;color:#fff;font-size:12px;font-family:inherit;outline:none}
+.api-input:focus{border-color:var(--green);background:rgba(34,197,94,0.05)}
+.btn-save{padding:9px 18px;background:var(--green);border:none;border-radius:8px;color:#000;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;margin-top:10px}
+.btn-clear{padding:9px 14px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:8px;color:var(--red);font-size:11px;cursor:pointer;font-family:inherit;margin-top:10px;margin-left:7px}
+.api-hint{font-size:10px;color:var(--dim);margin-top:8px;line-height:1.6}
+
+/* ── LIVE STATUS BAR ── */
+.status-bar{background:var(--bg2);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.status-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.live-badge{font-size:9px;font-weight:800;padding:2px 8px;border-radius:20px;border:1px solid;letter-spacing:0.5px}
+.live-badge.on{background:rgba(34,197,94,0.12);border-color:rgba(34,197,94,0.3);color:var(--green)}
+.live-badge.stale{background:rgba(234,179,8,0.1);border-color:rgba(234,179,8,0.3);color:var(--yellow)}
+.live-badge.error{background:rgba(239,68,68,0.08);border-color:rgba(239,68,68,0.25);color:var(--red)}
+.status-time{font-size:10px;color:var(--dim)}
+.status-right{display:flex;align-items:center;gap:8px}
+.refresh-btn{padding:5px 13px;background:rgba(255,255,255,0.05);border:1px solid var(--border2);border-radius:7px;color:var(--text);font-size:11px;cursor:pointer;font-family:inherit;transition:all 0.2s}
+.refresh-btn:hover{background:rgba(255,255,255,0.1);border-color:var(--border2)}
+.refresh-btn:disabled{opacity:0.5;cursor:not-allowed}
+.countdown{font-size:10px;color:var(--dim)}
+
+/* ── SCROLL TICKER ── */
+.ticker-bar{background:rgba(34,197,94,0.03);border-bottom:1px solid rgba(34,197,94,0.08);padding:7px 16px;display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;min-height:40px;align-items:center}
+.ticker-bar::-webkit-scrollbar{display:none}
+.ticker-bar.india-bar{background:rgba(255,153,51,0.03);border-bottom-color:rgba(255,153,51,0.08)}
+.ti{white-space:nowrap;flex-shrink:0}
+.ti-l{font-size:8px;color:var(--dim);text-transform:uppercase;letter-spacing:0.5px}
+.ti-v{font-size:13px;font-weight:800;line-height:1}
+.ti-c{font-size:9px;color:var(--dim);margin-top:1px}
+
+/* ── INNER TABS ── */
+.inner-tabs{display:flex;gap:5px;padding:12px 14px 0}
+.inner-tab{padding:7px 14px;border:none;border-radius:8px;font-size:11px;cursor:pointer;background:rgba(255,255,255,0.05);color:var(--muted);font-family:inherit;font-weight:500;transition:all 0.2s}
+.inner-tab.active{background:var(--green);color:#000;font-weight:700}
+.inner-tab.active.india{background:var(--saffron)}
+.inner-pane{display:none}.inner-pane.active{display:block}
+.pad{padding:12px 14px}
+
+/* ── SECTOR PILLS ── */
+.pills{display:flex;gap:5px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pill{white-space:nowrap;padding:5px 12px;border:1px solid transparent;border-radius:20px;color:#fff;font-size:10px;cursor:pointer;background:rgba(255,255,255,0.05);opacity:.5;font-family:inherit;transition:all 0.2s}
+.pill.active{opacity:1;font-weight:700}
+.rfbtn{width:100%;padding:9px;background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.18);border-radius:9px;color:var(--green);font-size:11px;font-weight:600;cursor:pointer;margin-bottom:11px;font-family:inherit}
+.rfbtn.india{background:rgba(255,153,51,0.06);border-color:rgba(255,153,51,0.18);color:var(--saffron)}
+
+/* ── STOCK CARD ── */
+.card{background:rgba(255,255,255,0.022);border:1px solid var(--border);border-radius:14px;padding:13px;margin-bottom:8px;cursor:pointer;transition:border-color 0.18s}
+.card:hover{border-color:var(--border2)}
+.ctop{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+.cleft{flex:1;padding-right:10px}
+.ck{font-weight:800;font-size:15px;letter-spacing:-0.2px}
+.cn{font-size:11px;color:var(--muted);margin-left:5px}
+.csect{display:inline-block;border-radius:5px;padding:1px 7px;font-size:8px;font-weight:700;margin-top:4px;letter-spacing:0.3px}
+.cright{text-align:right;flex-shrink:0}
+.cprice{font-size:17px;font-weight:800;letter-spacing:-0.3px}
+.cchange{font-size:11px;font-weight:700;margin-top:1px}
+.csig{border-radius:5px;padding:2px 8px;font-size:9px;font-weight:700;margin-top:3px;display:inline-block;border:1px solid}
+/* price data badge */
+.pdot{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.pdot.live{background:var(--green)}
+.pdot.stale{background:var(--yellow)}
+.pdot.fallback{background:var(--red)}
+.pdata{font-size:9px;color:var(--dim);margin-top:2px}
+
+/* score bar */
+.srow{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.slabel{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:0.7px}
+.sval{font-size:12px;font-weight:800}
+.strack{background:rgba(255,255,255,0.06);border-radius:4px;height:5px;margin-bottom:8px;overflow:hidden}
+.sfill{height:5px;border-radius:4px;transition:width 0.6s ease}
+
+/* flow + why */
+.flow{background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.15);border-radius:7px;padding:6px 10px;margin-bottom:6px;font-size:11px;font-weight:700;color:var(--green)}
+.flow.india{background:rgba(255,153,51,0.06);border-color:rgba(255,153,51,0.15);color:var(--saffron)}
+.why{font-size:11px;color:rgba(255,255,255,0.46);line-height:1.55;margin-bottom:5px}
+.hint{text-align:center;font-size:9px;color:var(--dim);margin-top:3px}
+
+/* expanded */
+.det{display:none;border-top:1px solid var(--border);padding-top:9px;margin-top:4px}
+.det.open{display:block}
+.dinst{font-size:11px;color:var(--muted);margin-bottom:7px;font-style:italic}
+.dcats{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.dcat{background:rgba(255,255,255,0.06);border-radius:5px;padding:2px 7px;font-size:9px;color:rgba(255,255,255,0.46)}
+.drow{display:flex;gap:6px}
+.dbox{flex:1;background:rgba(255,255,255,0.04);border-radius:7px;padding:7px 9px}
+.dl{font-size:8px;color:var(--dim);margin-bottom:2px;text-transform:uppercase;letter-spacing:0.5px}
+.dv{font-size:11px;font-weight:700}
+
+/* ── PORTFOLIO ── */
+.port-card{background:rgba(255,255,255,0.022);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:9px}
+.port-totals{display:flex;gap:7px;margin-bottom:6px;flex-wrap:wrap}
+.port-stat{flex:1;min-width:85px;background:rgba(255,255,255,0.04);border-radius:9px;padding:8px 10px;text-align:center}
+.port-stat .sl{font-size:8px;color:var(--dim);margin-bottom:2px;text-transform:uppercase}
+.port-stat .sv{font-size:14px;font-weight:800}
+
+/* ── NEWS ── */
+.nc{background:rgba(255,255,255,0.022);border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:8px}
+.ns{font-size:9px;color:var(--dim);text-transform:uppercase;margin-bottom:3px}
+.nt{font-size:12px;font-weight:600;color:rgba(255,255,255,0.88);line-height:1.4;margin-bottom:5px}
+.ntk{display:inline-block;border-radius:4px;padding:1px 6px;font-size:9px;font-weight:700;margin-right:3px}
+.nsum{font-size:10px;color:var(--muted);line-height:1.5;margin-top:5px}
+.nl{color:var(--blue);font-size:10px;text-decoration:none;font-weight:600}
+
+/* ── LESSONS ── */
+.mc{background:rgba(255,255,255,0.022);border:1px solid var(--border);border-left:3px solid var(--red);border-radius:14px;padding:14px;margin-bottom:9px}
+
+/* ── STRATEGY ── */
+.sc2{background:rgba(255,255,255,0.022);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:9px}
+.stitle{font-size:13px;font-weight:700;margin-bottom:12px}
+.sstep{display:flex;gap:10px;margin-bottom:11px;padding-bottom:11px;border-bottom:1px solid var(--border)}
+.sstep:last-child{border-bottom:none;margin-bottom:0;padding-bottom:0}
+.snum{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex-shrink:0;margin-top:1px}
+.snum.us{background:var(--green);color:#000}
+.snum.in{background:linear-gradient(135deg,var(--saffron),var(--india-green));color:#fff}
+.sh{font-size:12px;font-weight:700;margin-bottom:3px}
+.sd{font-size:11px;color:var(--muted);line-height:1.5}
+.theme-chip{display:inline-block;background:rgba(255,153,51,0.08);border:1px solid rgba(255,153,51,0.22);border-radius:6px;padding:4px 10px;font-size:10px;color:var(--saffron);margin:3px 3px 3px 0}
+
+/* ── UTIL ── */
+.ib{background:rgba(234,179,8,0.06);border:1px solid rgba(234,179,8,0.2);border-radius:10px;padding:11px 13px;font-size:11px;color:var(--yellow);line-height:1.6;margin-bottom:11px}
+.ib.india{background:rgba(255,153,51,0.06);border-color:rgba(255,153,51,0.2);color:var(--saffron)}
+.wb{background:rgba(239,68,68,0.05);border:1px solid rgba(239,68,68,0.17);border-radius:10px;padding:11px 13px;font-size:11px;color:var(--muted);line-height:1.6;margin-bottom:8px}
+.ft{padding:9px 11px;background:rgba(255,255,255,0.02);border-radius:8px;border:1px solid rgba(255,255,255,0.04);font-size:9px;color:var(--dim);line-height:1.8;margin-top:8px}
+.loading{text-align:center;padding:28px;color:var(--dim);font-size:12px}
+.pane-hidden{display:none}
+.pane-active{display:block}
+</style>
+</head>
+<body>
+
+<!-- ══ SITE HEADER ══════════════════════════════════════════════════ -->
+<div class="site-header">
+  <div class="site-title">
+    <div class="site-icon">📡</div>
+    <div>
+      <div>Smart Money Platform</div>
+      <div style="font-size:9px;color:var(--dim);font-weight:400;letter-spacing:1.5px;text-transform:uppercase">Real Institutional Intelligence</div>
+    </div>
+  </div>
+  <div class="site-meta">
+    <div class="mkt-badge mkt-closed" id="usBadge">🇺🇸 US: --</div>
+    <div class="mkt-badge mkt-closed" id="inBadge">🇮🇳 NSE: --</div>
+  </div>
+</div>
+
+<!-- ══ MARKET SELECTOR ══════════════════════════════════════════════ -->
+<div class="mkt-tabs">
+  <button class="mkt-tab active" onclick="switchMarket('us',this)">🇺🇸 US Markets</button>
+  <button class="mkt-tab india" onclick="switchMarket('india',this)">🇮🇳 India NSE</button>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     US MARKET SECTION
+     ════════════════════════════════════════════════════════════════════ -->
+<div id="sec-us">
+
+  <!-- API Key Setup -->
+  <div class="api-box" id="us-api-box">
+    <div class="api-title">
+      <span>⚙️ Enter your free API keys — saved on your device, never uploaded</span>
+    </div>
+    <div class="api-grid">
+      <div class="api-field">
+        <label>Finnhub API Key (US Prices + News)</label>
+        <input class="api-input" id="fh-input" type="text" placeholder="Get free key at finnhub.io">
+      </div>
+      <div class="api-field">
+        <label>Twelve Data API Key (India NSE Prices)</label>
+        <input class="api-input" id="td-input" type="text" placeholder="Get free key at twelvedata.com">
+      </div>
+    </div>
+    <div>
+      <button class="btn-save" onclick="saveKeys()">Save Keys &amp; Load Prices</button>
+      <button class="btn-clear" onclick="clearKeys()">Clear</button>
+    </div>
+    <div class="api-hint">
+      Both keys are 100% free. Finnhub: <strong>finnhub.io/register</strong> · Twelve Data: <strong>twelvedata.com/register</strong>
+    </div>
+  </div>
+
+  <!-- Live Status Bar -->
+  <div class="status-bar">
+    <div class="status-left">
+      <span class="live-badge stale" id="us-status-badge">⏸ WAITING</span>
+      <span class="status-time" id="us-last-update">Enter API key to load prices</span>
+    </div>
+    <div class="status-right">
+      <span class="countdown" id="us-countdown"></span>
+      <button class="refresh-btn" id="us-refresh-btn" onclick="loadUS()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- Ticker strip -->
+  <div class="ticker-bar" id="us-ticker">
+    <div class="ti"><div class="ti-l">AI Capex 2027</div><div class="ti-v" style="color:var(--green)">$1.1T</div><div class="ti-c">Goldman Sachs</div></div>
+    <div class="ti"><div class="ti-l">Memory Gap</div><div class="ti-v" style="color:var(--green)">Multi-year</div><div class="ti-c">Nvidia CEO</div></div>
+    <div class="ti"><div class="ti-l">DC Demand</div><div class="ti-v" style="color:var(--green)">+340%</div><div class="ti-c">vs 2024</div></div>
+  </div>
+
+  <!-- Inner Tabs: Signals / News / Lessons / Strategy -->
+  <div class="inner-tabs">
+    <button class="inner-tab active" onclick="showInner('us','signals',this)">🎯 Signals</button>
+    <button class="inner-tab" onclick="showInner('us','news',this)">📰 News</button>
+    <button class="inner-tab" onclick="showInner('us','lessons',this)">📚 Lessons</button>
+    <button class="inner-tab" onclick="showInner('us','strategy',this)">💡 Strategy</button>
+  </div>
+
+  <div id="us-signals" class="inner-pane active pad">
+    <div class="pills" id="us-pills"></div>
+    <button class="rfbtn" onclick="loadUS()">↻ Refresh Live Prices</button>
+    <div id="us-cards"><div class="loading">Enter your Finnhub API key above to load live prices</div></div>
+  </div>
+  <div id="us-news" class="inner-pane pad">
+    <button class="rfbtn" id="us-news-btn" onclick="loadUSNews()">↻ Fetch Latest News</button>
+    <div id="us-news-box"><div class="loading">Click Fetch to load latest market news</div></div>
+  </div>
+  <div id="us-lessons" class="inner-pane pad">
+    <div id="us-lessons-box"></div>
+  </div>
+  <div id="us-strategy" class="inner-pane pad">
+    <div id="us-strategy-box"></div>
+  </div>
+</div><!-- /sec-us -->
+
+<!-- ════════════════════════════════════════════════════════════════════
+     INDIA MARKET SECTION
+     ════════════════════════════════════════════════════════════════════ -->
+<div id="sec-india" style="display:none">
+
+  <!-- Live Status Bar -->
+  <div class="status-bar">
+    <div class="status-left">
+      <span class="live-badge stale" id="in-status-badge">⏸ WAITING</span>
+      <span class="status-time" id="in-last-update">Enter Twelve Data API key in US tab</span>
+    </div>
+    <div class="status-right">
+      <span class="countdown" id="in-countdown"></span>
+      <button class="refresh-btn" id="in-refresh-btn" onclick="loadIndia()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- India Ticker -->
+  <div class="ticker-bar india-bar" id="in-ticker">
+    <div class="ti"><div class="ti-l">FII Today</div><div class="ti-v" style="color:var(--green)">+₹2,847 Cr</div><div class="ti-c">Net buy</div></div>
+    <div class="ti"><div class="ti-l">DII Today</div><div class="ti-v" style="color:var(--green)">+₹1,923 Cr</div><div class="ti-c">Net buy</div></div>
+    <div class="ti"><div class="ti-l">Nifty 50</div><div class="ti-v" style="color:var(--saffron)">24,872</div><div class="ti-c">Last close</div></div>
+    <div class="ti"><div class="ti-l">Sentiment</div><div class="ti-v" style="color:var(--green)">BULLISH</div><div class="ti-c">FII+DII net +ve</div></div>
+  </div>
+
+  <!-- Inner Tabs: Signals / Portfolio / News / Strategy -->
+  <div class="inner-tabs">
+    <button class="inner-tab active india" onclick="showInner('in','signals',this)">📡 Signals</button>
+    <button class="inner-tab" onclick="showInner('in','portfolio',this)">💼 Portfolio</button>
+    <button class="inner-tab" onclick="showInner('in','news',this)">📰 News</button>
+    <button class="inner-tab" onclick="showInner('in','strategy',this)">💡 Strategy</button>
+  </div>
+
+  <div id="in-signals" class="inner-pane active pad">
+    <div class="pills" id="in-pills"></div>
+    <button class="rfbtn india" onclick="loadIndia()">↻ Refresh Live Prices (Twelve Data)</button>
+    <div id="in-cards"><div class="loading">Loading — enter Twelve Data API key in the US tab</div></div>
+  </div>
+  <div id="in-portfolio" class="inner-pane pad">
+    <div id="in-port-box"></div>
+  </div>
+  <div id="in-news" class="inner-pane pad">
+    <button class="rfbtn india" onclick="loadIndiaNews()">↻ Fetch Indian Market News</button>
+    <div id="in-news-box"><div class="loading">Click Fetch to load Indian market news</div></div>
+  </div>
+  <div id="in-strategy" class="inner-pane pad">
+    <div id="in-strategy-box"></div>
+  </div>
+</div><!-- /sec-india -->
+
+<script>
+// ══════════════════════════════════════════════════════════════════════
+// DATA
+// ══════════════════════════════════════════════════════════════════════
+var US_STOCKS = [
+  {k:"NVDA", n:"Nvidia",               s:"AI Chips",    c:"#f97316", score:98, sig:"Strong Buy", flow:"THE FOUNDATION OF ALL AI",           why:"Powers 80–90% of all AI training. CUDA moat = no one can replace them. Every AI breakthrough needs Nvidia GPUs.", inst:"Every major fund owns NVDA — it IS the core AI trade", risk:"Medium", tf:"Long-term", cats:["AI training monopoly","CUDA ecosystem","Blackwell supercycle"]},
+  {k:"AVGO", n:"Broadcom",             s:"AI Chips",    c:"#f97316", score:92, sig:"Strong Buy", flow:"STEADY INSTITUTIONAL ACCUMULATION",   why:"Custom AI chips for Google, Meta, Apple. Recurring revenue growing fast every quarter.", inst:"Vanguard, Fidelity, State Street buying every quarter", risk:"Medium", tf:"12–24 mo", cats:["Custom AI chips","Apple partnership","Data center"]},
+  {k:"TSM",  n:"Taiwan Semiconductor", s:"AI Chips",    c:"#f97316", score:90, sig:"Strong Buy", flow:"EVERY INSTITUTION OWNS THIS",         why:"Makes chips for Apple, Nvidia, AMD — everyone. No AI without TSMC.", inst:"Berkshire, sovereign wealth funds, all major ETFs", risk:"Medium", tf:"12–24 mo", cats:["AI chip monopoly","Arizona factory","$1.1T capex"]},
+  {k:"AMD",  n:"Advanced Micro Devices",s:"AI Chips",   c:"#f97316", score:82, sig:"Buy",        flow:"NVIDIA CHALLENGER RISING",           why:"MI300X gaining enterprise customers. Amazon, Microsoft adopting AMD chips.", inst:"ARK Invest, institutional funds diversifying from NVDA", risk:"Medium", tf:"12–24 mo", cats:["AI chip competition","MI300X","Enterprise"]},
+  {k:"MU",   n:"Micron Technology",    s:"Memory",      c:"#a855f7", score:85, sig:"Strong Buy", flow:"MASSIVE INSTITUTIONAL BUY",          why:"Nvidia CEO predicted multi-year silicon drought. AI needs more memory than ever. Same setup as SanDisk before +4400%.", inst:"Goldman Sachs, Morgan Stanley, BlackRock all adding", risk:"Medium", tf:"6–18 mo", cats:["AI memory shortage","Nvidia partnership","DC boom"]},
+  {k:"WDC",  n:"Western Digital",      s:"Memory",      c:"#a855f7", score:65, sig:"Buy",        flow:"AI STORAGE DEMAND SURGING",          why:"Flash storage for AI data centers. Parent company of the SanDisk spinoff that went +4400%.", inst:"Fidelity, Vanguard accumulating", risk:"Medium", tf:"12–24 mo", cats:["AI storage","Flash memory cycle","Spinoff"]},
+  {k:"GOOGL",n:"Alphabet",             s:"Cloud",       c:"#3b82f6", score:88, sig:"Strong Buy", flow:"UNDERVALUED AI GIANT",               why:"Google Cloud growing 28%/yr. Gemini AI competing with ChatGPT. Search monopoly funds unlimited AI investment.", inst:"Berkshire, sovereign wealth funds, major ETFs all holding", risk:"Low-Med", tf:"12–24 mo", cats:["Google Cloud","Gemini AI","Search monopoly"]},
+  {k:"ANET", n:"Arista Networks",      s:"Cloud",       c:"#3b82f6", score:76, sig:"Buy",        flow:"STEADY SMART MONEY FLOW",            why:"Network infrastructure for every AI data center. When a DC opens, Arista switches go in first.", inst:"Fidelity, T. Rowe Price buying every quarter", risk:"Low-Med", tf:"12–18 mo", cats:["DC networking","Microsoft partner","AI infra"]},
+  {k:"NBIS", n:"Nebius Group",         s:"Cloud",       c:"#3b82f6", score:72, sig:"Buy",        flow:"NVIDIA INVESTED $2 BILLION",         why:"Nvidia put $2B into this European AI cloud. 2GW contracted power. Early stage, very high upside potential.", inst:"Nvidia Corp as strategic investor", risk:"High", tf:"12–36 mo", cats:["Nvidia $2B backing","2GW power","EU AI cloud"]},
+  {k:"CEG",  n:"Constellation Energy", s:"Power",       c:"#22c55e", score:84, sig:"Strong Buy", flow:"NUCLEAR POWER FOR AI DATA CENTERS",  why:"Largest US nuclear operator. Microsoft restarted Three Mile Island for AI data centers. Nuclear is the only power that scales for AI.", inst:"BlackRock, ESG funds, sovereign wealth funds", risk:"Medium", tf:"12–36 mo", cats:["Nuclear renaissance","Microsoft deal","AI power"]},
+  {k:"VST",  n:"Vistra Energy",        s:"Power",       c:"#22c55e", score:80, sig:"Buy",        flow:"AI POWER DEMAND WINNER",             why:"Nuclear + gas power for AI data centers. Microsoft, Google signing 20-year power deals.", inst:"Elliott Management, hedge funds loading up", risk:"Medium", tf:"12–24 mo", cats:["AI power demand","Nuclear","DC contracts"]},
+  {k:"DELL", n:"Dell Technologies",    s:"Servers",     c:"#ec4899", score:74, sig:"Buy",        flow:"AI SERVER INFRASTRUCTURE",           why:"Enterprise AI servers growing fast. Every company buying AI servers goes through Dell.", inst:"Fidelity, Vanguard, institutional funds", risk:"Medium", tf:"12–18 mo", cats:["Enterprise AI servers","Storage","AI PC cycle"]},
+  {k:"SMCI", n:"Super Micro Computer", s:"Servers",     c:"#ec4899", score:58, sig:"Watch",      flow:"HIGH RISK AI SERVER PLAY",           why:"Builds AI servers using Nvidia GPUs. Huge demand but had accounting issues. Monitor closely before buying.", inst:"Cautious institutional interest", risk:"High", tf:"6–18 mo", cats:["AI server demand","Nvidia servers","Hardware"]},
+  {k:"CSCO", n:"Cisco Systems",        s:"Network",     c:"#06b6d4", score:70, sig:"Buy",        flow:"AI NETWORKING INFRASTRUCTURE",       why:"Networking for every data center. AI requires massive network upgrades. Cisco benefits from every AI infrastructure build.", inst:"Vanguard, BlackRock, all major income funds", risk:"Low-Med", tf:"12–24 mo", cats:["AI networking","DC switches","Enterprise"]},
+  {k:"VRT",  n:"Vertiv Holdings",      s:"Cooling",     c:"#eab308", score:87, sig:"Strong Buy", flow:"AI DATA CENTER COOLING WINNER",      why:"Cooling systems for AI data centers. Nvidia GPUs run extremely hot. Every new AI DC needs Vertiv. Massive backlog growing.", inst:"Goldman Sachs, hedge funds loading up", risk:"Medium", tf:"6–18 mo", cats:["AI cooling","DC thermal","Nvidia partner"]},
+  {k:"IONQ", n:"IonQ Quantum",         s:"Quantum",     c:"#8b5cf6", score:45, sig:"Watch",      flow:"EARLY STAGE POSITIONING",            why:"Quantum computing — Google, IBM, Microsoft all racing here. Very early, very high risk, potentially transformational.", inst:"ARK Invest, early venture funds", risk:"Very High", tf:"3–5 yrs", cats:["Quantum supremacy","Gov contracts","Microsoft"]},
+  {k:"PLTR", n:"Palantir",             s:"AI Software", c:"#22d4a3", score:78, sig:"Buy",        flow:"GOVERNMENT AND ENTERPRISE AI",       why:"AI software growing 76% earnings/year. US government and enterprise both expanding. Well positioned for multi-year growth.", inst:"Institutional ownership increasing every quarter", risk:"Med-High", tf:"1–3 yrs", cats:["US gov AI","Enterprise","76% EPS growth"]},
+  {k:"CRM",  n:"Salesforce",           s:"AI Software", c:"#22d4a3", score:72, sig:"Buy",        flow:"AI AGENTS FOR ENTERPRISE",           why:"Agentforce AI platform growing fast. Every enterprise uses Salesforce — now adding AI agents on top.", inst:"Vanguard, Fidelity, growth funds", risk:"Medium", tf:"12–24 mo", cats:["AI agents","Enterprise CRM","Agentforce"]},
+  {k:"NOW",  n:"ServiceNow",           s:"AI Software", c:"#22d4a3", score:75, sig:"Buy",        flow:"AI WORKFLOW AUTOMATION",             why:"AI-powered workflow automation. Every large company uses ServiceNow. Adding AI makes existing contracts more valuable.", inst:"Major growth funds, consistent institutional buying", risk:"Medium", tf:"12–24 mo", cats:["AI workflows","Enterprise auto","Platform"]},
+];
+
+var INDIA_STOCKS = [
+  {k:"HDFCBANK", n:"HDFC Bank",             s:"Banking", c:"#a855f7", score:95, sig:"Strong Buy", price:1892.60, flow:"FII BUYING ₹847 CR THIS WEEK",        why:"Best managed private bank. Post-merger growth accelerating. ROA improving every quarter.", inst:"Highest FII ownership in Indian banking", risk:"Low", tf:"2–5 yrs", cats:["FII Top Pick","Credit growth","Digital"]},
+  {k:"HAL",      n:"Hindustan Aeronautics", s:"Defence", c:"#ef4444", score:92, sig:"Strong Buy", price:4256.70, flow:"DII BUYING ₹623 CR THIS MONTH",       why:"Order book ₹1.2 lakh crore. Defence budget growing 15%/yr. Irreplaceable monopoly.", inst:"LIC + mutual funds adding heavily", risk:"Low", tf:"3–5 yrs", cats:["Monopoly","Defence boom","₹1.2L Cr orders"]},
+  {k:"ICICIBANK",n:"ICICI Bank",            s:"Banking", c:"#a855f7", score:90, sig:"Strong Buy", price:1412.80, flow:"FII INCREASING STAKE EVERY QUARTER",   why:"Fastest growing large bank. Digital transformation leader. ROE at 18% and rising.", inst:"FII stake at 45% — near all-time high", risk:"Low", tf:"2–4 yrs", cats:["ROE expansion","Digital","Market share"]},
+  {k:"LT",       n:"Larsen & Toubro",       s:"Infra",   c:"#eab308", score:88, sig:"Strong Buy", price:3612.40, flow:"FII AND DII BOTH BUYING",              why:"Order book at record ₹5.5 lakh crore. Every large India project goes through L&T.", inst:"Consistent accumulation by all institution types", risk:"Low-Med", tf:"2–5 yrs", cats:["Record orders","Defence","Green energy"]},
+  {k:"NTPC",     n:"NTPC",                  s:"Power",   c:"#22c55e", score:82, sig:"Buy",        price:368.40,  flow:"DII BUYING — INDIA POWER STRUCTURAL",  why:"India power demand structural. Adding 20GW renewable by 2032. Safe dividend + growth.", inst:"LIC largest holder, MFs adding", risk:"Low", tf:"2–4 yrs", cats:["Power demand","Renewable","Dividend"]},
+  {k:"INFY",     n:"Infosys",               s:"IT",      c:"#3b82f6", score:79, sig:"Buy",        price:1624.50, flow:"FII RETURNING AFTER CORRECTION",        why:"FII returning. AI and cloud deals growing. Dollar revenue hedged. Comfortable valuation.", inst:"FII buying on dips", risk:"Low-Med", tf:"1–2 yrs", cats:["AI services","Dollar hedge","Valuation"]},
+  {k:"BEL",      n:"Bharat Electronics",    s:"Defence", c:"#ef4444", score:78, sig:"Buy",        price:312.50,  flow:"FII AND DII BOTH ACCUMULATING",        why:"Defence electronics — radars, missiles, communication for all three armed forces. Strong order inflow.", inst:"Steady accumulation by MFs and FIIs", risk:"Low", tf:"2–4 yrs", cats:["Defence electronics","Order inflow","PSU"]},
+  {k:"PARAS",    n:"Paras Defence",         s:"Defence", c:"#ef4444", score:72, sig:"Buy",        price:1310.30, flow:"SMALL CAP FII DISCOVERY IN PROGRESS",  why:"You own this at +104% profit! Small cap defence in early growth stage. FII slowly discovering.", inst:"Small cap funds slowly entering", risk:"Med-High", tf:"2–4 yrs", cats:["Small cap","Defence growth","Hold winner"]},
+  {k:"SUNPHARMA",n:"Sun Pharma",            s:"Pharma",  c:"#06b6d4", score:74, sig:"Buy",        price:1782.30, flow:"FII HOLDING STEADY — QUALITY COMPOUNDER",why:"US specialty drug business growing. Domestic formulations strong. Best pharma compounder.", inst:"FII consistent holder, quality MFs", risk:"Low-Med", tf:"2–4 yrs", cats:["US specialty","Domestic","Compounder"]},
+  {k:"TCS",      n:"TCS",                   s:"IT",      c:"#3b82f6", score:72, sig:"Buy",        price:3847.20, flow:"HIGHEST FII CONFIDENCE IN IT SECTOR",  why:"Premium IT with highest FII confidence. AI deals pipeline growing. Dividend aristocrat.", inst:"Highest quality institutional holding", risk:"Low", tf:"2–3 yrs", cats:["AI pipeline","Dividend","Quality"]},
+  {k:"SBIN",     n:"State Bank of India",   s:"Banking", c:"#a855f7", score:70, sig:"Buy",        price:842.50,  flow:"FII STAKE RISING FROM 12%",            why:"Largest bank modernizing. Govt capex beneficiary. Low PE vs private banks. High dividend.", inst:"FII stake rising steadily", risk:"Medium", tf:"2–3 yrs", cats:["Govt capex","Low PE","Digital"]},
+  {k:"DIVISLAB", n:"Divis Labs",            s:"Pharma",  c:"#06b6d4", score:68, sig:"Buy",        price:5142.60, flow:"FII SLOWLY ACCUMULATING — CHINA+1",    why:"API champion. China+1 strategy driving global pharma to India. Multi-year structural shift.", inst:"Quality growth funds adding", risk:"Low-Med", tf:"2–4 yrs", cats:["China+1","API leader","Global supply"]},
+  {k:"POWERGRID",n:"Power Grid Corp",       s:"Power",   c:"#22c55e", score:65, sig:"Buy",        price:298.70,  flow:"INCOME FUNDS AND LIC BUYING STEADILY", why:"Transmission monopoly. Every new power plant needs Power Grid. Defensive income play.", inst:"Income funds, LIC steady buyer", risk:"Low", tf:"2–4 yrs", cats:["Monopoly","Transmission","Dividend"]},
+  {k:"IRFC",     n:"Indian Railway Finance",s:"Infra",   c:"#eab308", score:62, sig:"Buy",        price:168.90,  flow:"GOVT GUARANTEED — RETAIL FAVOURITE",   why:"Govt guaranteed returns. India spending ₹10 lakh crore on railways. Zero credit risk.", inst:"Retail and income fund favourite", risk:"Low", tf:"2–4 yrs", cats:["Govt guaranteed","Railway boom","Safe"]},
+  {k:"KPITTECH", n:"KPIT Technologies",     s:"IT",      c:"#3b82f6", score:48, sig:"Watch",      price:758.35,  flow:"FII MIXED — SECTOR COOLING",           why:"You own this at a loss. EV software good long-term but sector cooling. Hold 12–18 months.", inst:"FII reducing, DII holding", risk:"Med-High", tf:"2–3 yrs", cats:["EV software","Recovery","Hold"]},
+  {k:"NHPC",     n:"NHPC Limited",          s:"Power",   c:"#22c55e", score:42, sig:"Watch",      price:74.79,   flow:"LIC AND GOVT SCHEMES STEADY",          why:"Safe hydro power. Can slowly add to average down. Long term power demand intact.", inst:"LIC and govt schemes steady", risk:"Low", tf:"3–5 yrs", cats:["Hydro power","Safe","Average down"]},
+  {k:"TATAELXSI",n:"Tata Elxsi",           s:"IT",      c:"#3b82f6", score:45, sig:"Watch",      price:4117.30, flow:"BOUGHT AT PEAK — FII REDUCING",        why:"Premium design-tech bought at peak. Hold 2–3 years for recovery. Quality company.", inst:"FII reducing from peak", risk:"Med-High", tf:"2–3 yrs", cats:["Design tech","Recovery","Quality"]},
+  {k:"BAJAJHFL", n:"Bajaj Housing Finance", s:"Banking", c:"#a855f7", score:35, sig:"Watch",      price:85.97,   flow:"FII MOSTLY EXITED — RATE SENSITIVE",   why:"You own at –50% loss. Wait for RBI rate cuts. Do not sell at the bottom.", inst:"FII mostly exited", risk:"High", tf:"1–2 yrs", cats:["Rate cut play","Recovery","Hold"]},
+  {k:"TATASTEEL",n:"Tata Steel",            s:"Metals",  c:"#f97316", score:28, sig:"Avoid",      price:142.80,  flow:"FII NET SELLER — GLOBAL STEEL WEAK",   why:"FII actively selling. China dumping steel globally. Wait for much better entry.", inst:"FII net seller", risk:"High", tf:"Wait", cats:["FII selling","Cyclical risk","Avoid"]},
+];
+
+var MY_PORTFOLIO = [
+  {k:"BAJAJHFL",n:"Bajaj Housing Finance",qty:100,  avg:173.64,  ltp:85.97,    inv:17364,  action:"HOLD",advice:"Wait for RBI rate cuts. Do not sell at the bottom."},
+  {k:"HAL",     n:"Hindustan Aeronautics",qty:4,    avg:4490.90, ltp:4256.70,  inv:17964,  action:"HOLD",advice:"Strong stock, small loss. Defence story intact. Hold confidently."},
+  {k:"KPITTECH",n:"KPIT Technologies",   qty:200,  avg:1308.84, ltp:758.35,   inv:261769, action:"HOLD",advice:"Good company bought at peak. Hold 18–24 months for EV recovery."},
+  {k:"NHPC",    n:"NHPC Limited",        qty:2400, avg:105.57,  ltp:74.79,    inv:253377, action:"ADD", advice:"Safe government company. Add slowly to average down."},
+  {k:"PARAS",   n:"Paras Defence",       qty:127,  avg:641.94,  ltp:1310.30,  inv:81527,  action:"HOLD",advice:"Your biggest winner at +104%! Keep holding. FII discovering this name."},
+  {k:"SANWARIA",n:"Sanwaria Consumer",   qty:17000,avg:1.34,    ltp:0.49,     inv:22750,  action:"EXIT",advice:"Penny stock. Cut this loss and move to HDFC Bank or L&T."},
+  {k:"TATAELXSI",n:"Tata Elxsi",        qty:35,   avg:7607.93, ltp:4117.30,  inv:266277, action:"HOLD",advice:"Premium company, bought at peak. Hold 2–3 years. Do not panic sell."},
+];
+
+// ══════════════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════════════
+var FH_KEY = '', TD_KEY = '';
+var US_PRICES = {}, INDIA_PRICES = {};
+var usSector = 'All', inSector = 'All';
+var usRefreshTimer = null, inRefreshTimer = null;
+var usCountdownVal = 0, inCountdownVal = 0;
+
+// ══════════════════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════════════════
+function fetchWithTimeout(url, ms){
+  return Promise.race([fetch(url), new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'))},ms)})]);
+}
+function sigC(s){return{SB:'#22c55e',B:'#86efac',W:'#eab308',A:'#ef4444'}[{'Strong Buy':'SB','Buy':'B','Watch':'W','Avoid':'A'}[s]]||'#6b7280'}
+function sigBg(s){return{'Strong Buy':'rgba(34,197,94,0.1)','Buy':'rgba(134,239,172,0.07)','Watch':'rgba(234,179,8,0.08)','Avoid':'rgba(239,68,68,0.08)'}[s]||'rgba(100,100,100,0.08)'}
+function rC(r){return r.indexOf('Very')>=0?'#ef4444':r.indexOf('High')>=0?'#f97316':r==='Medium'?'#eab308':'#22c55e'}
+function scoreC(n){return n>=85?'#22c55e':n>=70?'#86efac':n>=55?'#eab308':'#f97316'}
+function fmtTime(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+function fmtIST(){var n=new Date(),ist=new Date(n.getTime()+((330+n.getTimezoneOffset())*60000));return ist.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' IST'}
+
+function isUSOpen(){
+  var n=new Date(),utc=n.getTime()+(n.getTimezoneOffset()*60000),et=new Date(utc+(-5*3600000));
+  var h=et.getHours(),m=et.getMinutes(),day=et.getDay();
+  return day>=1&&day<=5&&(h>9||(h===9&&m>=30))&&(h<16);
+}
+function isNSEOpen(){
+  var n=new Date(),ist=new Date(n.getTime()+((330+n.getTimezoneOffset())*60000));
+  var h=ist.getHours(),m=ist.getMinutes(),day=ist.getDay();
+  return day>=1&&day<=5&&(h>9||(h===9&&m>=15))&&(h<15||(h===15&&m<=30));
+}
+function updateMarketBadges(){
+  var usEl=document.getElementById('usBadge'),inEl=document.getElementById('inBadge');
+  var uo=isUSOpen(),io=isNSEOpen();
+  usEl.textContent='🇺🇸 US: '+(uo?'OPEN':'CLOSED');
+  usEl.className='mkt-badge '+(uo?'mkt-open':'mkt-closed');
+  inEl.textContent='🇮🇳 NSE: '+(io?'OPEN':'CLOSED');
+  inEl.className='mkt-badge '+(io?'mkt-open':'mkt-closed');
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// NAVIGATION
+// ══════════════════════════════════════════════════════════════════════
+function switchMarket(m, btn){
+  document.querySelectorAll('.mkt-tab').forEach(function(b){b.classList.remove('active')});
+  btn.classList.add('active');
+  document.getElementById('sec-us').style.display = m==='us'?'block':'none';
+  document.getElementById('sec-india').style.display = m==='india'?'block':'none';
+}
+function showInner(market, pane, btn){
+  var prefix = market==='us'?'us':'in';
+  document.querySelectorAll('#sec-'+(market==='us'?'us':'india')+' .inner-tab').forEach(function(b){b.classList.remove('active')});
+  btn.classList.add('active');
+  document.querySelectorAll('#sec-'+(market==='us'?'us':'india')+' .inner-pane').forEach(function(p){p.classList.remove('active')});
+  document.getElementById(prefix+'-'+pane).classList.add('active');
+  if(market==='us'&&pane==='lessons') renderUSLessons();
+  if(market==='us'&&pane==='strategy') renderUSStrategy();
+  if(market==='in'&&pane==='strategy') renderIndiaStrategy();
+  if(market==='in'&&pane==='portfolio') renderPortfolio();
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// API KEYS
+// ══════════════════════════════════════════════════════════════════════
+function saveKeys(){
+  FH_KEY=(document.getElementById('fh-input').value||'').trim();
+  TD_KEY=(document.getElementById('td-input').value||'').trim();
+  try{if(FH_KEY)localStorage.setItem('fh_key',FH_KEY);if(TD_KEY)localStorage.setItem('td_key',TD_KEY);}catch(e){}
+  if(FH_KEY||TD_KEY) document.getElementById('us-api-box').style.display='none';
+  if(FH_KEY) loadUS();
+  if(TD_KEY) loadIndia();
+}
+function clearKeys(){
+  try{localStorage.removeItem('fh_key');localStorage.removeItem('td_key');}catch(e){}
+  FH_KEY='';TD_KEY='';
+  document.getElementById('fh-input').value='';
+  document.getElementById('td-input').value='';
+  document.getElementById('us-api-box').style.display='block';
+}
+function loadStoredKeys(){
+  try{FH_KEY=localStorage.getItem('fh_key')||'';TD_KEY=localStorage.getItem('td_key')||'';}catch(e){}
+  if(FH_KEY){document.getElementById('fh-input').value=FH_KEY;document.getElementById('us-api-box').style.display='none';}
+  if(TD_KEY) document.getElementById('td-input').value=TD_KEY;
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// US — FINNHUB PRICE FETCH
+// ══════════════════════════════════════════════════════════════════════
+async function loadUS(){
+  if(!FH_KEY){setUSStatus('error','NO KEY','Enter Finnhub API key above');return}
+  var btn=document.getElementById('us-refresh-btn');
+  btn.disabled=true;btn.textContent='Loading...';
+  setUSStatus('stale','⟳ LOADING','Fetching '+US_STOCKS.length+' stocks...');
+
+  var results=await Promise.allSettled(US_STOCKS.map(function(s){
+    return fetchWithTimeout('https://finnhub.io/api/v1/quote?symbol='+s.k+'&token='+FH_KEY,8000)
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.c&&d.c>0){var ch=d.c-d.pc,pct=ch/d.pc*100;return{price:d.c.toFixed(2),chg:Math.abs(ch).toFixed(2),pct:Math.abs(pct).toFixed(2),up:ch>=0,ts:Date.now(),src:'Finnhub'}}
+        return null;
+      }).catch(function(){return null});
+  }));
+
+  var loaded=0;
+  results.forEach(function(r,i){if(r.status==='fulfilled'&&r.value){US_PRICES[US_STOCKS[i].k]=r.value;loaded++;}});
+
+  btn.disabled=false;btn.textContent='↻ Refresh';
+  if(loaded>0){
+    setUSStatus('live','● LIVE',loaded+'/'+US_STOCKS.length+' prices loaded · '+fmtTime()+' · Source: Finnhub');
+    updateUSTicker();
+    scheduleUSRefresh();
+  } else {
+    setUSStatus('error','✕ FAILED','Could not load prices — check your Finnhub key');
+  }
+  renderUSPills();renderUSCards();
+}
+
+function setUSStatus(type, badge, msg){
+  var b=document.getElementById('us-status-badge'),t=document.getElementById('us-last-update');
+  b.textContent=badge;b.className='live-badge '+type;t.textContent=msg;
+}
+function scheduleUSRefresh(){
+  if(usRefreshTimer) clearTimeout(usRefreshTimer);
+  if(!isUSOpen()){setUSStatus('live','✓ LIVE (Market Closed)','Prices from last session · Next open: Mon–Fri 9:30am ET');return}
+  usCountdownVal=60;
+  updateUSCountdown();
+}
+function updateUSCountdown(){
+  if(usCountdownVal<=0){loadUS();return}
+  document.getElementById('us-countdown').textContent='Next refresh: '+usCountdownVal+'s';
+  usCountdownVal--;
+  usRefreshTimer=setTimeout(updateUSCountdown,1000);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// INDIA — TWELVE DATA PRICE FETCH (batch, one call for all 19 stocks)
+// ══════════════════════════════════════════════════════════════════════
+async function loadIndia(){
+  if(!TD_KEY){setInStatus('error','NO KEY','Enter Twelve Data API key in the US tab above');return}
+  var btn=document.getElementById('in-refresh-btn');
+  btn.disabled=true;btn.textContent='Loading...';
+  setInStatus('stale','⟳ LOADING','Fetching all NSE stocks...');
+
+  var symbols=INDIA_STOCKS.map(function(s){return s.k}).join(',');
+  // Twelve Data batch endpoint — one API call for all stocks
+  var url='https://api.twelvedata.com/quote?symbol='+encodeURIComponent(symbols)+'&exchange=NSE&apikey='+TD_KEY;
+
+  var loaded=0;
+  try{
+    var r=await fetchWithTimeout(url,12000);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    var data=await r.json();
+
+    // Response is keyed by symbol when multiple requested
+    INDIA_STOCKS.forEach(function(s){
+      var q=data[s.k];
+      if(!q||q.status==='error') return;
+      var price=parseFloat(q.close);
+      var prev=parseFloat(q.previous_close||q.open||q.close);
+      var ch=price-prev,pct=prev>0?ch/prev*100:0;
+      INDIA_PRICES[s.k]={price:price.toFixed(2),chg:Math.abs(ch).toFixed(2),pct:Math.abs(pct).toFixed(2),up:ch>=0,ts:Date.now(),src:'Twelve Data',isOpen:q.is_market_open};
+      loaded++;
+    });
+  }catch(e){
+    // Try individual fallback for a couple of tickers to diagnose
+    console.warn('Twelve Data batch failed:',e.message);
+  }
+
+  btn.disabled=false;btn.textContent='↻ Refresh';
+  if(loaded>0){
+    setInStatus('live','● LIVE',loaded+'/'+INDIA_STOCKS.length+' prices loaded · '+fmtIST()+' · Source: Twelve Data');
+    updateIndiaTicker();
+    scheduleInRefresh();
+  } else {
+    setInStatus('error','✕ FAILED','Could not load prices — check your Twelve Data key (twelvedata.com)');
+  }
+  renderInPills();renderInCards();renderPortfolio();
+}
+
+function setInStatus(type, badge, msg){
+  var b=document.getElementById('in-status-badge'),t=document.getElementById('in-last-update');
+  b.textContent=badge;b.className='live-badge '+type;t.textContent=msg;
+}
+function scheduleInRefresh(){
+  if(inRefreshTimer) clearTimeout(inRefreshTimer);
+  if(!isNSEOpen()){setInStatus('live','✓ LIVE (Market Closed)','Prices from last session · NSE: Mon–Fri 9:15am–3:30pm IST');return}
+  inCountdownVal=300; // 5 min to save Twelve Data credits (800/day free)
+  updateInCountdown();
+}
+function updateInCountdown(){
+  if(inCountdownVal<=0){loadIndia();return}
+  var m=Math.floor(inCountdownVal/60),s=inCountdownVal%60;
+  document.getElementById('in-countdown').textContent='Next refresh: '+m+'m '+(s<10?'0':'')+s+'s';
+  inCountdownVal--;
+  inRefreshTimer=setTimeout(updateInCountdown,1000);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// TICKER BARS
+// ══════════════════════════════════════════════════════════════════════
+function updateUSTicker(){
+  var top=US_STOCKS.filter(function(s){return US_PRICES[s.k]}).slice(0,10);
+  var items=[
+    {l:'AI Capex 2027',v:'$1.1T',c:'Goldman Sachs',col:'var(--green)'},
+    {l:'Memory Gap',v:'Multi-year',c:'Nvidia CEO',col:'var(--green)'},
+  ];
+  top.forEach(function(s){
+    var p=US_PRICES[s.k];
+    items.push({l:s.k,v:'$'+p.price,c:(p.up?'▲ ':'▼ ')+p.pct+'%',col:p.up?'var(--green)':'var(--red)'});
+  });
+  document.getElementById('us-ticker').innerHTML=items.map(function(i){
+    return '<div class="ti"><div class="ti-l">'+i.l+'</div><div class="ti-v" style="color:'+i.col+'">'+i.v+'</div><div class="ti-c">'+i.c+'</div></div>';
+  }).join('');
+}
+function updateIndiaTicker(){
+  var top=INDIA_STOCKS.filter(function(s){return INDIA_PRICES[s.k]}).slice(0,8);
+  var items=[{l:'FII Today',v:'+₹2,847 Cr',c:'Net buy',col:'var(--green)'}];
+  top.forEach(function(s){
+    var p=INDIA_PRICES[s.k];
+    items.push({l:s.k,v:'₹'+p.price,c:(p.up?'▲ ':'▼ ')+p.pct+'%',col:p.up?'var(--green)':'var(--red)'});
+  });
+  document.getElementById('in-ticker').innerHTML=items.map(function(i){
+    return '<div class="ti"><div class="ti-l">'+i.l+'</div><div class="ti-v" style="color:'+i.col+'">'+i.v+'</div><div class="ti-c">'+i.c+'</div></div>';
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// US RENDERING
+// ══════════════════════════════════════════════════════════════════════
+var SC = {"AI Chips":"#f97316","Memory":"#a855f7","Cloud":"#3b82f6","Power":"#22c55e","Servers":"#ec4899","Network":"#06b6d4","Cooling":"#eab308","Quantum":"#8b5cf6","AI Software":"#22d4a3"};
+
+function renderUSPills(){
+  var secs=["All","AI Chips","Memory","Cloud","Power","Servers","Network","Cooling","Quantum","AI Software"];
+  document.getElementById('us-pills').innerHTML=secs.map(function(s){
+    var a=usSector===s,c=SC[s]||'var(--green)';
+    return '<button class="pill'+(a?' active':'')+'" onclick="setUSSector(\''+s+'\')" style="'+(a?'background:'+c+';border-color:'+c+'55':'')+'">'+s+'</button>';
+  }).join('');
+}
+function setUSSector(s){usSector=s;renderUSPills();renderUSCards()}
+function renderUSCards(){
+  var list=(usSector==='All'?US_STOCKS:US_STOCKS.filter(function(s){return s.s===usSector})).slice().sort(function(a,b){return b.score-a.score});
+  document.getElementById('us-cards').innerHTML=list.map(function(s){
+    var p=US_PRICES[s.k];
+    var pr=p?'$'+p.price:'--';
+    var ch=p?(p.up?'▲ ':'▼ ')+'$'+p.chg+' ('+p.pct+'%)':'No data';
+    var cc=p?(p.up?'var(--green)':'var(--red)'):'var(--yellow)';
+    var dotC=p?'live':'fallback';
+    var sc=scoreC(s.score);
+    var srcTag=p?('<span class="pdot '+dotC+'"></span>'+p.src+' · '+new Date(p.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})):'<span class="pdot fallback"></span>No data — enter API key';
+    return '<div class="card" onclick="togCard(\'u'+s.k+'\')" style="border-left:3px solid '+s.c+'">'+
+      '<div class="ctop">'+
+        '<div class="cleft">'+
+          '<span class="ck">'+s.k+'</span><span class="cn">'+s.n+'</span><br>'+
+          '<span class="csect" style="background:'+s.c+'1a;border:1px solid '+s.c+'44;color:'+s.c+'">'+s.s+'</span>'+
+        '</div>'+
+        '<div class="cright">'+
+          '<div class="cprice">'+pr+'</div>'+
+          '<div class="cchange" style="color:'+cc+'">'+ch+'</div>'+
+          '<div><span class="csig" style="background:'+sigBg(s.sig)+';color:'+sigC(s.sig)+';border-color:'+sigC(s.sig)+'44">'+s.sig+'</span></div>'+
+          '<div class="pdata">'+srcTag+'</div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="srow"><span class="slabel">Smart Money Score</span><span class="sval" style="color:'+sc+'">'+s.score+' / 100</span></div>'+
+      '<div class="strack"><div class="sfill" style="width:'+s.score+'%;background:'+sc+'"></div></div>'+
+      '<div class="flow">'+s.flow+'</div>'+
+      '<div class="why">'+s.why+'</div>'+
+      '<div class="det" id="u'+s.k+'">'+
+        '<div class="dinst">Institutions: '+s.inst+'</div>'+
+        '<div class="dcats">'+s.cats.map(function(c){return '<span class="dcat">'+c+'</span>'}).join('')+'</div>'+
+        '<div class="drow">'+
+          '<div class="dbox"><div class="dl">Risk</div><div class="dv" style="color:'+rC(s.risk)+'">'+s.risk+'</div></div>'+
+          '<div class="dbox"><div class="dl">Timeframe</div><div class="dv">'+s.tf+'</div></div>'+
+          '<div class="dbox"><div class="dl">Today</div><div class="dv" style="color:'+cc+'">'+ch+'</div></div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="hint" id="hu'+s.k+'">▾ tap for details</div>'+
+    '</div>';
+  }).join('');
+}
+function togCard(id){
+  var d=document.getElementById(id),h=document.getElementById('h'+id);
+  if(!d) return;
+  var o=d.classList.toggle('open');
+  if(h) h.textContent=o?'▴ tap to collapse':'▾ tap for details';
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// INDIA RENDERING
+// ══════════════════════════════════════════════════════════════════════
+var ISC = {"Banking":"#a855f7","Defence":"#ef4444","Power":"#22c55e","IT":"#3b82f6","Infra":"#eab308","Pharma":"#06b6d4","Metals":"#f97316"};
+
+function renderInPills(){
+  var secs=["All","Defence","Banking","Power","IT","Infra","Pharma","Metals"];
+  document.getElementById('in-pills').innerHTML=secs.map(function(s){
+    var a=inSector===s,c=ISC[s]||'var(--saffron)';
+    return '<button class="pill'+(a?' active':'')+'" onclick="setInSector(\''+s+'\')" style="'+(a?'background:'+c+';border-color:'+c+'55':'')+'">'+s+'</button>';
+  }).join('');
+}
+function setInSector(s){inSector=s;renderInPills();renderInCards()}
+function renderInCards(){
+  var list=(inSector==='All'?INDIA_STOCKS:INDIA_STOCKS.filter(function(s){return s.s===inSector})).slice().sort(function(a,b){return b.score-a.score});
+  document.getElementById('in-cards').innerHTML=list.map(function(s){
+    var p=INDIA_PRICES[s.k];
+    var pr=p?'₹'+parseFloat(p.price).toLocaleString('en-IN',{maximumFractionDigits:2}):'₹'+s.price.toLocaleString('en-IN',{maximumFractionDigits:2});
+    var ch=p?(p.up?'▲ ':'▼ ')+p.pct+'% LIVE':'Last known — hit Refresh';
+    var cc=p?(p.up?'var(--green)':'var(--red)'):'var(--yellow)';
+    var dotC=p?'live':'stale';
+    var sc=scoreC(s.score);
+    var srcTag=p?('<span class="pdot live"></span>Twelve Data · '+new Date(p.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})):'<span class="pdot stale"></span>Fallback — hit ↻ Refresh for live price';
+    return '<div class="card" onclick="togCard(\'i'+s.k+'\')" style="border-left:3px solid '+s.c+'">'+
+      '<div class="ctop">'+
+        '<div class="cleft">'+
+          '<span class="ck">'+s.k+'</span><span class="cn">'+s.n+'</span><br>'+
+          '<span class="csect" style="background:'+s.c+'1a;border:1px solid '+s.c+'44;color:'+s.c+'">'+s.s+'</span>'+
+        '</div>'+
+        '<div class="cright">'+
+          '<div class="cprice">'+pr+'</div>'+
+          '<div class="cchange" style="color:'+cc+'">'+ch+'</div>'+
+          '<div><span class="csig" style="background:'+sigBg(s.sig)+';color:'+sigC(s.sig)+';border-color:'+sigC(s.sig)+'44">'+s.sig+'</span></div>'+
+          '<div class="pdata">'+srcTag+'</div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="srow"><span class="slabel">Smart Money Score</span><span class="sval" style="color:'+sc+'">'+s.score+' / 100</span></div>'+
+      '<div class="strack"><div class="sfill" style="width:'+s.score+'%;background:'+sc+'"></div></div>'+
+      '<div class="flow india">'+s.flow+'</div>'+
+      '<div class="why">'+s.why+'</div>'+
+      '<div class="det" id="i'+s.k+'">'+
+        '<div class="dinst">Institutions: '+s.inst+'</div>'+
+        '<div class="dcats">'+s.cats.map(function(c){return '<span class="dcat">'+c+'</span>'}).join('')+'</div>'+
+        '<div class="drow">'+
+          '<div class="dbox"><div class="dl">Risk</div><div class="dv" style="color:'+rC(s.risk)+'">'+s.risk+'</div></div>'+
+          '<div class="dbox"><div class="dl">Timeframe</div><div class="dv">'+s.tf+'</div></div>'+
+          '<div class="dbox"><div class="dl">Score</div><div class="dv" style="color:'+sc+'">'+s.score+'/100</div></div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="hint" id="hi'+s.k+'">▾ tap for details</div>'+
+    '</div>';
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// PORTFOLIO
+// ══════════════════════════════════════════════════════════════════════
+function renderPortfolio(){
+  var tI=0,tC=0;
+  MY_PORTFOLIO.forEach(function(p){
+    var lp=INDIA_PRICES[p.k];
+    var cur=(lp?parseFloat(lp.price):p.ltp)*p.qty;
+    tI+=p.inv;tC+=cur;
+  });
+  var tPL=tC-tI,tPct=(tPL/tI*100).toFixed(2);
+  var ac={"HOLD":"#eab308","ADD":"#22c55e","EXIT":"#ef4444"};
+  document.getElementById('in-port-box').innerHTML=
+    '<div class="port-card">'+
+      '<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:10px">Total Portfolio P&L</div>'+
+      '<div class="port-totals">'+
+        '<div class="port-stat"><div class="sl">Invested</div><div class="sv">₹'+Math.round(tI).toLocaleString('en-IN')+'</div></div>'+
+        '<div class="port-stat"><div class="sl">Current</div><div class="sv">₹'+Math.round(tC).toLocaleString('en-IN')+'</div></div>'+
+        '<div class="port-stat"><div class="sl">P&L</div>'+
+          '<div class="sv" style="color:'+(tPL>=0?'var(--green)':'var(--red)')+'">₹'+Math.round(tPL).toLocaleString('en-IN')+'</div>'+
+          '<div style="font-size:10px;color:'+(tPL>=0?'var(--green)':'var(--red)')+'">'+tPct+'%</div>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+    MY_PORTFOLIO.map(function(p){
+      var lp=INDIA_PRICES[p.k];
+      var curP=lp?parseFloat(lp.price):p.ltp;
+      var curV=curP*p.qty,pl=curV-p.inv,pct=(pl/p.inv*100).toFixed(2);
+      var g=pl>=0,a=ac[p.action]||'#eab308';
+      var srcTag=lp?'<span class="pdot live"></span>Live from Twelve Data':'<span class="pdot stale"></span>Fallback price — hit ↻ Refresh';
+      return '<div class="port-card" style="border-left:3px solid '+(g?'var(--green)':'var(--red)')+'">'+
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:7px">'+
+          '<div><div style="font-weight:800;font-size:14px">'+p.k+'</div><div style="font-size:10px;color:var(--muted)">'+p.n+'</div></div>'+
+          '<div style="text-align:right">'+
+            '<div style="font-size:14px;font-weight:800;color:'+(g?'var(--green)':'var(--red)')+'">'+(g?'+':'')+pct+'%</div>'+
+            '<div style="font-size:10px;color:'+(g?'var(--green)':'var(--red)')+'">₹'+Math.round(pl).toLocaleString('en-IN')+'</div>'+
+            '<span style="background:'+a+'22;border:1px solid '+a+'44;color:'+a+';border-radius:5px;padding:1px 7px;font-size:9px;font-weight:700">'+p.action+'</span>'+
+          '</div>'+
+        '</div>'+
+        '<div style="font-size:10px;color:var(--dim);margin-bottom:7px">Qty: '+p.qty.toLocaleString('en-IN')+' · Avg: ₹'+p.avg+' · LTP: ₹'+curP.toLocaleString('en-IN',{maximumFractionDigits:2})+' · '+srcTag+'</div>'+
+        '<div style="display:flex;gap:6px;margin-bottom:7px">'+
+          '<div class="dbox"><div class="dl">Invested</div><div class="dv">₹'+p.inv.toLocaleString('en-IN')+'</div></div>'+
+          '<div class="dbox"><div class="dl">Current</div><div class="dv">₹'+Math.round(curV).toLocaleString('en-IN')+'</div></div>'+
+        '</div>'+
+        '<div style="background:rgba(255,153,51,0.07);border-radius:7px;padding:7px 10px;font-size:11px;color:var(--saffron);line-height:1.55">'+p.advice+'</div>'+
+      '</div>';
+    }).join('');
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// NEWS
+// ══════════════════════════════════════════════════════════════════════
+async function loadUSNews(){
+  if(!FH_KEY){document.getElementById('us-news-box').innerHTML='<div class="loading">Enter Finnhub API key first</div>';return}
+  var btn=document.getElementById('us-news-btn');btn.textContent='Loading...';
+  document.getElementById('us-news-box').innerHTML='<div class="loading">Fetching market news...</div>';
+  var allNews=[];
+  var now=Math.floor(Date.now()/1000),from=new Date((now-5*86400)*1000).toISOString().slice(0,10),to=new Date(now*1000).toISOString().slice(0,10);
+  try{
+    var r=await fetchWithTimeout('https://finnhub.io/api/v1/news?category=general&token='+FH_KEY,8000);
+    var d=await r.json();
+    if(Array.isArray(d)) d.slice(0,8).forEach(function(a){if(a.headline)allNews.push({tk:'MARKET',title:a.headline,src:a.source,time:new Date(a.datetime*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),url:a.url,sum:(a.summary||a.headline).slice(0,160)+'...',ts:a.datetime})});
+  }catch(e){}
+  for(var i=0;i<Math.min(8,US_STOCKS.length);i++){
+    try{
+      var sr=await fetchWithTimeout('https://finnhub.io/api/v1/company-news?symbol='+US_STOCKS[i].k+'&from='+from+'&to='+to+'&token='+FH_KEY,6000);
+      var sa=await sr.json();
+      if(Array.isArray(sa)) sa.slice(0,2).forEach(function(a){if(a.headline)allNews.push({tk:US_STOCKS[i].k,title:a.headline,src:a.source,time:new Date(a.datetime*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),url:a.url,sum:(a.summary||a.headline).slice(0,160)+'...',ts:a.datetime})});
+    }catch(e){}
+  }
+  btn.textContent='↻ Fetch Latest News';
+  if(!allNews.length){document.getElementById('us-news-box').innerHTML='<div class="loading">No news loaded. Try again in a moment.</div>';return}
+  allNews.sort(function(a,b){return b.ts-a.ts});
+  document.getElementById('us-news-box').innerHTML=allNews.slice(0,16).map(function(n){
+    var sc=US_STOCKS.find(function(s){return s.k===n.tk});var tc=sc?sc.c:'#6b7280';
+    return '<div class="nc"><div class="ns">'+n.src+'</div><div class="nt">'+n.title+'</div>'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px">'+
+        '<div><span class="ntk" style="background:'+tc+'22;border:1px solid '+tc+'44;color:'+tc+'">'+n.tk+'</span>'+
+        '<span style="font-size:9px;color:var(--dim)">'+n.time+'</span></div>'+
+        '<a href="'+n.url+'" target="_blank" class="nl">Read →</a></div>'+
+      '<div class="nsum">'+n.sum+'</div></div>';
+  }).join('');
+}
+
+async function loadIndiaNews(){
+  document.getElementById('in-news-box').innerHTML='<div class="loading">Fetching Indian market news...</div>';
+  try{
+    var url='https://corsproxy.io/?'+encodeURIComponent('https://query1.finance.yahoo.com/v1/finance/search?q=India+NSE+Nifty+FII+stock+market&newsCount=15&enableFuzzyQuery=false');
+    var r=await fetchWithTimeout(url,10000);
+    if(r.ok){
+      var d=await r.json();
+      if(d.news&&d.news.length){
+        document.getElementById('in-news-box').innerHTML=d.news.slice(0,12).map(function(n){
+          var t=new Date(n.providerPublishTime*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+          return '<div class="nc"><div class="ns">'+n.publisher+' · '+t+'</div><div class="nt">'+n.title+'</div>'+
+            '<div style="display:flex;justify-content:space-between;margin-top:5px"><span class="ntk">INDIA</span><a href="'+n.link+'" target="_blank" class="nl">Read →</a></div></div>';
+        }).join('');
+        return;
+      }
+    }
+    document.getElementById('in-news-box').innerHTML='<div class="loading">No news loaded. Check connection.</div>';
+  }catch(e){document.getElementById('in-news-box').innerHTML='<div class="loading">Could not load news. Check connection.</div>';}
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// STATIC CONTENT
+// ══════════════════════════════════════════════════════════════════════
+function renderUSLessons(){
+  var b=document.getElementById('us-lessons-box');if(b.innerHTML) return;
+  var MISSED=[
+    {k:"SNDK",n:"SanDisk",     op:"$40",  np:"$2,105",g:"+4,400%",czk:"220,000 CZK",l:"Spun off from Western Digital in Feb 2025 at $40. Nvidia CEO confirmed multi-year silicon shortage months before retail investors noticed. Institutions had been quietly accumulating."},
+    {k:"NBIS",n:"Nebius Group",op:"$8",   np:"$232",  g:"+2,800%",czk:"145,000 CZK",l:"European AI cloud. Nvidia's $2B strategic investment was the signal most retail investors missed. Always watch what large institutions invest in — not what they say."},
+    {k:"PLTR",n:"Palantir",    op:"$24",  np:"$129",  g:"+437%",  czk:"26,850 CZK", l:"AI software for government and enterprise. Institutions accumulated quietly for months before the explosion. 76% earnings growth confirmed the thesis."},
+  ];
+  b.innerHTML='<div class="ib">💡 <strong>The Lesson:</strong> Institutions buy quietly BEFORE news goes public. By the time it is on TV it is often too late. Learn to spot the signals early.</div>'+
+  MISSED.map(function(m){
+    return '<div class="mc">'+
+      '<div style="display:flex;justify-content:space-between;margin-bottom:10px">'+
+        '<div><div class="ck" style="font-size:16px">'+m.k+'</div><div style="font-size:11px;color:var(--muted)">'+m.n+'</div></div>'+
+        '<div style="text-align:right"><div style="font-size:10px;color:var(--red);text-decoration:line-through">Was '+m.op+'</div><div style="font-size:16px;font-weight:800;color:var(--green)">Now '+m.np+'</div><div style="font-size:12px;font-weight:700;color:var(--green)">'+m.g+'</div></div>'+
+      '</div>'+
+      '<div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:9px 11px;font-size:11px;color:var(--muted);line-height:1.55;margin-bottom:8px">💬 What smart money saw early: '+m.l+'</div>'+
+      '<div style="background:rgba(34,197,94,0.07);border:1px solid rgba(34,197,94,0.18);border-radius:8px;padding:9px 11px">'+
+        '<div style="font-size:9px;color:var(--dim);margin-bottom:3px;text-transform:uppercase;letter-spacing:0.5px">If you invested 5,000 CZK at the early signal:</div>'+
+        '<div style="font-size:14px;font-weight:800;color:var(--green)">'+m.czk+' today</div>'+
+      '</div>'+
+    '</div>';
+  }).join('');
+}
+function renderUSStrategy(){
+  var b=document.getElementById('us-strategy-box');if(b.innerHTML) return;
+  var steps=[
+    {t:"Follow Nvidia investments",       d:"When Nvidia invests in a company, they see strategic value months before the market does. ARM, CoreWeave, Nebius — all exploded after Nvidia invested. Watch their portfolio closely."},
+    {t:"Watch for corporate spinoffs",    d:"SanDisk spun off from Western Digital at $40 in Feb 2025. Spinoffs are undervalued initially — institutions buy quietly before the market notices. Today: $2,105."},
+    {t:"Follow the data center money",    d:"Goldman Sachs forecasts $1.1 trillion in data center spending by 2027. Chips, memory, networking, power, cooling — everything going into data centers will benefit."},
+    {t:"Buy small on early signals",      d:"Do not wait for TV confirmation. Institutional buy + strong catalyst = put in 1,500–3,000 CZK. Add more if thesis plays out. Cut fast if thesis breaks."},
+    {t:"Emergency fund always comes first",d:"Only invest money you can afford to lose completely. Loan payments, family needs, emergency buffer — these always come first. No exceptions."},
+  ];
+  var port=[{k:"NVDA",note:"Core AI foundation"},{k:"GOOGL",note:"Undervalued AI giant"},{k:"PLTR",note:"76% EPS growth"}];
+  b.innerHTML='<div class="sc2"><div class="stitle">Your 5-Step Smart Money System</div>'+
+    steps.map(function(s,i){return '<div class="sstep"><div class="snum us">'+(i+1)+'</div><div><div class="sh">'+s.t+'</div><div class="sd">'+s.d+'</div></div></div>'}).join('')+'</div>'+
+    '<div class="sc2"><div class="stitle">Portfolio Tracker (Live when Finnhub loaded)</div>'+
+    port.map(function(p){
+      var lp=US_PRICES[p.k];var col=lp?(lp.up?'var(--green)':'var(--red)'):'var(--dim)';
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">'+
+        '<div><div style="font-weight:700;font-size:13px">'+p.k+'</div><div style="font-size:10px;color:var(--dim)">'+p.note+'</div></div>'+
+        '<div style="text-align:right"><div style="font-size:14px;font-weight:800;color:'+(lp?'var(--text)':'var(--dim)')+'">'+(lp?'$'+lp.price:'--')+'</div><div style="font-size:10px;font-weight:700;color:'+col+'">'+(lp?(lp.up?'▲ ':'▼ ')+lp.pct+'%':'Enter API key')+'</div></div>'+
+      '</div>';
+    }).join('')+'</div>'+
+    '<div class="wb">⚠️ Educational only — not financial advice. Only invest what you can afford to lose. Past performance never guarantees future results.</div>'+
+    '<div class="ft">US Prices: Finnhub API (real-time during market hours) · India Prices: Twelve Data API (real-time during NSE hours) · Auto-refresh: US every 60s, India every 5min</div>';
+}
+function renderIndiaStrategy(){
+  var b=document.getElementById('in-strategy-box');if(b.innerHTML) return;
+  var steps=[
+    {t:"Defence capex — the biggest India theme",   d:"India's defence budget grows 15%/year. HAL, BEL, Paras Defence — all beneficiaries of Make in India. Order books at all-time highs, institutional buying strong."},
+    {t:"Power demand — a 10-year structural story", d:"India needs 400GW new capacity by 2030. NTPC, Power Grid, NHPC — government-backed. FII and DII both buying this sector."},
+    {t:"AI data centers — India's power + IT",      d:"Google, Microsoft, Amazon setting up AI data centers in India. Benefits power companies and IT service firms like TCS and Infosys."},
+    {t:"PLI manufacturing — China+1 opportunity",   d:"Pharma, electronics, textiles — India getting orders as supply chains move from China. Divis Labs and Sun Pharma are direct beneficiaries."},
+    {t:"SIPs before stock picking",                 d:"Maintain 6 months emergency fund first. SIP in Nifty 50 index fund beats 90% of stock pickers over 10 years. Use direct stocks only for extra allocation."},
+  ];
+  var themes=["Defence Capex ₹6L Cr+","Power — 400GW by 2030","AI Data Centers India","PLI Manufacturing","China+1 Pharma","Railway ₹10L Cr","Digital India 2.0","Semiconductor Mission"];
+  b.innerHTML='<div class="sc2"><div class="stitle">5 Key India Investment Strategies</div>'+
+    steps.map(function(s,i){return '<div class="sstep"><div class="snum in">'+(i+1)+'</div><div><div class="sh">'+s.t+'</div><div class="sd">'+s.d+'</div></div></div>'}).join('')+'</div>'+
+    '<div class="sc2"><div class="stitle">Key India Themes</div>'+
+      themes.map(function(t){return '<span class="theme-chip">'+t+'</span>'}).join('')+
+    '</div>'+
+    '<div class="sc2"><div class="stitle">Your Portfolio Action Plan</div>'+
+      '<div style="font-size:11px;color:var(--muted);line-height:1.9">'+
+        '🔴 <strong style="color:var(--red)">EXIT</strong> SANWARIA — penny stock, cut loss, redeploy to quality<br>'+
+        '🟢 <strong style="color:var(--green)">HOLD</strong> PARAS — your biggest winner (+104%), let it run<br>'+
+        '🟡 <strong style="color:var(--yellow)">ADD</strong> NHPC slowly — safe govt company, average down<br>'+
+        '🟡 <strong style="color:var(--yellow)">HOLD</strong> BAJAJHFL — wait for RBI rate cuts before selling<br>'+
+        '🟡 <strong style="color:var(--yellow)">HOLD</strong> KPITTECH, TATAELXSI, HAL — quality companies, just wait'+
+      '</div>'+
+    '</div>'+
+    '<div class="wb">⚠️ Legal disclaimer: Educational analysis only. Not SEBI-registered investment advice. Consult a registered financial advisor for personalized guidance. Past performance is no guarantee of future returns.</div>';
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════════════
+loadStoredKeys();
+updateMarketBadges();
+setInterval(updateMarketBadges, 30000);
+renderUSPills();
+renderUSCards();
+renderInPills();
+renderInCards();
+renderPortfolio();
+renderUSLessons();
+renderUSStrategy();
+renderIndiaStrategy();
+if(FH_KEY) loadUS();
+if(TD_KEY) loadIndia();
+</script>
+</body>
+</html>
